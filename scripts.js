@@ -1,117 +1,156 @@
-function matrix() {var c = document.getElementById("c");
-    var ctx = c.getContext("2d");
+// Change this for each new puzzle, so old progress is forgotten
+const SAVE_NAME = 'puzzle1';
+const FINAL_MESSAGE = 'Well done, you completed the escape puzzle!';
 
-    //making the canvas full screen
-    c.height = window.innerHeight;
-    c.width = window.innerWidth;
+// Read the zones and questions out of the HTML
+const zones = [];
+document.querySelectorAll('.zone').forEach(function (box) {
+    const questions = [];
+    box.querySelectorAll('p').forEach(function (p) {
+        questions.push({ clue: p.innerHTML, answer: p.dataset.answer });
+    });
+    zones.push({ box: box, name: box.dataset.name, questions: questions });
+});
 
-    //chinese characters - taken from the unicode charset
-    var chinese = "田由甲申甴电甶男甸甹町画甼甽甾甿畀畁畂畃畄畅畆畇畈畉畊畋界畍畎畏畐畑";
-    //converting the string into an array of single characters
-    chinese = chinese.split("");
-
-    var font_size = 10;
-    var columns = c.width/font_size; //number of columns for the rain
-    //an array of drops - one per column
-    var drops = [];
-    //x below is the x coordinate
-    //1 = y co-ordinate of the drop(same for every drop initially)
-    for(var x = 0; x < columns; x++)
-        drops[x] = 1; 
-
-    //drawing the characters
-    function draw()
-    {
-        //Black BG for the canvas
-        //translucent BG to show trail
-        ctx.fillStyle = "rgba(0, 0, 0, 0.05)";
-        ctx.fillRect(0, 0, c.width, c.height);
-        
-        ctx.fillStyle = "#0F0"; //green text
-        ctx.font = font_size + "px arial";
-        //looping over drops
-        for(var i = 0; i < drops.length; i++)
-        {
-            //a random chinese character to print
-            var text = chinese[Math.floor(Math.random()*chinese.length)];
-            //x = i*font_size, y = value of drops[i]*font_size
-            ctx.fillText(text, i*font_size, drops[i]*font_size);
-            
-            //sending the drop back to the top randomly after it has crossed the screen
-            //adding a randomness to the reset to make the drops scattered on the Y axis
-            if(drops[i]*font_size > c.height && Math.random() > 0.975)
-                drops[i] = 0;
-            
-            //incrementing Y coordinate
-            drops[i]++;
-        }
-    }
-
-    setInterval(draw, 33);
+// Progress for each zone: is it open, which question, wrong guesses, etc.
+let progress = JSON.parse(localStorage.getItem(SAVE_NAME));
+if (!progress) {
+    progress = zones.map(function () {
+        return { open: false, question: 0, wrong: 0, waitUntil: 0, locked: [] };
+    });
 }
 
-let firstAnswer = '270'
-let firstClue = 'What is the longest possible snake you can make with the continuo pieces? (Give a number e.g. 3)'
-let secondAnswer = '11'
-let secondClue = 'Sardines: red, green, yellow, orange. (Four digit code)'
-let thirdAnswer = '6967'
-let thirdClue = 'It is all in the magazine for this one. The code is 6 long.'
-let fourthAnswer = '549764'
-let fourthClue = 'Hopefully you found all the pieces. Clue: lowercase.'
-let finalAnswer = 'misunderstanding'
-let answers = [firstAnswer, secondAnswer, thirdAnswer, fourthAnswer, finalAnswer];
-let clues = [firstClue, secondClue, thirdClue, fourthClue,'Noooooooooooooooooooooooooo! My codes!']
-let i = 0;
-let totalAnswers = 5
-let finalMessage = 'Well done, you completed the Pugh-Cowton 2025 Summer Escape Puzzle!'
+function save() {
+    localStorage.setItem(SAVE_NAME, JSON.stringify(progress));
+}
 
-document.addEventListener('DOMContentLoaded', function() {
-    document.querySelector('form').onsubmit = function() {
-        if (i < totalAnswers) {
-            if (document.querySelector('#number').value === answers[i]) {
-                // Correct answer
-                document.getElementById("message").innerHTML = clues[i];
-                i++;
-                
-                if (i == totalAnswers) {
-                    let body = document.getElementsByTagName("body")[0];
-                    let div = document.getElementsByTagName("div")[0];
-                    let canvas = document.createElement('canvas');
-                    let ansp = document.createElement('p');
-                    div.remove();             
-                    canvas.id = "c";
-                    canvas.width = window.innerWidth;
-                    canvas.height = window.innerHeight;
-                    canvas.style.position = "absolute";
-                    body.appendChild(canvas);
-                    matrix();
-                    setTimeout(function(){
-                        canvas.remove();
-                        body.appendChild(ansp);
-                        ansp = document.getElementsByTagName("p")[0];
-                        ansp.innerHTML = finalMessage;
-                        ansp.style.color = '#0F0';
-                        ansp.style.fontSize = '20pt';
-                        body.style.backgroundColor = 'black';
-                        ansp.style.fontFamily = 'courier';
-                        ansp.style.fontWeight = '700';
-                        ansp.className = 'w3-display-middle';
-                    }, 5000)
-                }
+// Draw one zone on the page
+function showZone(number) {
+    const zone = zones[number];
+    const state = progress[number];
+    const question = zone.questions[state.question];
+
+    zone.box.className = state.open ? 'zone' : 'zone greyed';
+
+    if (state.open && !question) {
+        zone.box.innerHTML = '<h2>' + zone.name + '</h2><p>Zone complete.</p>';
+        return;
+    }
+
+    // A locked zone asks for its name. An open zone asks a question.
+    const title = state.open ? zone.name : 'Locked zone';
+    const clue = state.open ? question.clue : 'Find the name of this zone.';
+    const answer = state.open ? question.answer : zone.name;
+    const useDigits = state.open && /^\d+$/.test(answer);   // numbers only?
+
+    let inputs = '';
+    if (useDigits) {
+        for (let i = 0; i < answer.length; i++) {
+            if (state.locked[i]) {
+                inputs += '<input class="digit locked" maxlength="1" value="' + answer[i] + '" readonly>';
             } else {
-                // Wrong answer
-                 if (i > 0) {
-                    let clueIndex = i-1
-                    // If we've progressed past the first question, show the current clue
-                    document.getElementById("message").innerHTML = 
-                        "<strong>Ha ha! Wrong! My secret is safe.</strong><br><br>" + 
-                        "<em>Think again:</em> " + clues[clueIndex];
-                 } else {
-                    // For i=0, just show the wrong message with no clue
-                    document.getElementById("message").innerHTML = "Ha ha! Wrong! My secret is safe.";
-                }
+                inputs += '<input class="digit" maxlength="1" inputmode="numeric">';
             }
         }
-        return false; // Prevent form submission
+    } else {
+        inputs = '<input autocomplete="off" autocapitalize="none">';
+    }
+
+    zone.box.innerHTML =
+        '<h2>' + title + '</h2>' +
+        '<p>' + clue + '</p>' +
+        '<form>' + inputs + '<br><button>Try it</button></form>' +
+        '<p class="message"></p>';
+
+    // Jump to the next box after typing a digit
+    zone.box.querySelectorAll('.digit').forEach(function (input) {
+        input.oninput = function () {
+            let next = input.nextElementSibling;
+            while (next && next.readOnly) next = next.nextElementSibling;
+            if (input.value && next && next.tagName === 'INPUT') next.focus();
+        };
+    });
+
+    zone.box.querySelector('form').onsubmit = function (event) {
+        event.preventDefault();   // stop the page reloading
+        checkAnswer(number, answer, useDigits);
     };
-});
+}
+
+// Check what was typed
+function checkAnswer(number, answer, useDigits) {
+    const zone = zones[number];
+    const state = progress[number];
+    const inputs = zone.box.querySelectorAll('input');
+    const message = zone.box.querySelector('.message');
+
+    // Still waiting after too many wrong guesses?
+    const secondsLeft = Math.ceil((state.waitUntil - Date.now()) / 1000);
+    if (secondsLeft > 0) {
+        message.textContent = 'Jammed! Wait ' + secondsLeft + ' seconds.';
+        return;
+    }
+
+    let correct = false;
+    let newLocks = [];
+
+    if (useDigits) {
+        let openBoxes = 0;
+        inputs.forEach(function (input, i) {
+            if (!state.locked[i]) {
+                openBoxes++;
+                if (input.value === answer[i]) newLocks.push(i);
+            }
+        });
+        correct = newLocks.length === openBoxes;
+        // Anti-forcing: only lock if at least half of the open boxes are right
+        if (newLocks.length < openBoxes / 2) newLocks = [];
+    } else {
+        correct = inputs[0].value.trim().toLowerCase() === answer.toLowerCase();
+    }
+
+    if (correct) {
+        if (state.open) state.question++;
+        state.open = true;
+        state.wrong = 0;
+        state.waitUntil = 0;
+        state.locked = [];
+        save();
+        showZone(number);
+        checkFinished();
+        return;
+    }
+
+    // Wrong: lock any boxes earned, then make them wait (5s, 10s, 20s...)
+    newLocks.forEach(function (i) { state.locked[i] = true; });
+    state.wrong++;
+    if (state.wrong > 2) {
+        const wait = Math.min(5 * 2 ** (state.wrong - 3), 300);
+        state.waitUntil = Date.now() + wait * 1000;
+    }
+    save();
+    showZone(number);
+    zone.box.querySelector('.message').textContent = 'Ha ha! Wrong! My secret is safe.';
+}
+
+// If every zone is done, play the Matrix animation then show the message
+function checkFinished() {
+    const finished = progress.every(function (state, i) {
+        return state.open && state.question >= zones[i].questions.length;
+    });
+    if (!finished) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.id = 'c';
+    document.body.appendChild(canvas);
+    matrix();   // from matrix.js
+
+    setTimeout(function () {
+        canvas.remove();
+        document.querySelector('h1').textContent = FINAL_MESSAGE;
+        window.scrollTo(0, 0);
+    }, 5000);
+}
+
+zones.forEach(function (zone, number) { showZone(number); });
+checkFinished();
