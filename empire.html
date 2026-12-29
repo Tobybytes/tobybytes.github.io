@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Empire</title>
+    <style>
+        body { max-width: 500px; margin: 0 auto; padding: 20px; background: #132a3a; color: white; font-family: Georgia, serif; text-align: center; }
+        input, button { box-sizing: border-box; width: 100%; font-size: 22px; padding: 12px; margin: 8px 0; }
+        #current { font-size: 40px; min-height: 60px; overflow-wrap: break-word; }
+        ul { list-style: none; padding: 0; font-size: 22px; }
+        #reset { margin-top: 60px; }
+    </style>
+</head>
+<body>
+    <h1>Empire</h1>
+
+    <!-- Step 1: collecting names -->
+    <div id="collect">
+        <form id="nameForm">
+            <input id="name" placeholder="Name" autocomplete="off">
+            <button>Add name</button>
+        </form>
+        <p id="count"></p>
+        <button id="done">All names completed</button>
+    </div>
+
+    <!-- Step 2: reading the names out -->
+    <div id="play" hidden>
+        <button id="read">Read out names</button>
+        <p id="progress"></p>
+        <p id="current"></p>
+        <button id="review">Review names</button>
+        <ul id="list" hidden></ul>
+    </div>
+
+    <button id="reset">Reset game</button>
+
+    <script>
+    const SAVE_NAME = 'empire';
+    const TIMES = 2;   // how many times the list can be read out
+
+    // Everything about the game, saved as JSON so a refresh loses nothing
+    let game = JSON.parse(localStorage.getItem(SAVE_NAME)) || newGame();
+
+    function newGame() {
+        return { names: [], completed: false, shown: 0 };
+    }
+
+    function save() {
+        localStorage.setItem(SAVE_NAME, JSON.stringify(game));
+    }
+
+    function get(id) {
+        return document.getElementById(id);
+    }
+
+    // Show the right parts of the page
+    function draw() {
+        const total = game.names.length;
+        get('collect').hidden = game.completed;
+        get('play').hidden = !game.completed;
+        get('count').textContent = total + ' names added';
+
+        const read = get('read');
+        read.disabled = game.shown > total * TIMES;
+        if (game.shown === 0) read.textContent = 'Read out names';
+        else if (game.shown < total * TIMES) read.textContent = 'Next name';
+        else if (game.shown === total * TIMES) read.textContent = 'Finish';
+        else read.textContent = 'Names have been read twice';
+
+        get('progress').textContent = '';
+        get('current').textContent = '';
+        if (game.shown > 0 && game.shown <= total * TIMES) {
+            const position = (game.shown - 1) % total;
+            const round = Math.ceil(game.shown / total);
+            get('progress').textContent = 'Round ' + round + ': name ' + (position + 1) + ' of ' + total;
+            get('current').textContent = game.names[position];
+        }
+    }
+
+    // Mix the names into a random order
+    function shuffle(list) {
+        for (let i = list.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [list[i], list[j]] = [list[j], list[i]];
+        }
+    }
+
+    get('nameForm').onsubmit = function (event) {
+        event.preventDefault();
+        const name = get('name').value.trim();
+        if (name) game.names.push(name);
+        get('name').value = '';
+        get('name').focus();
+        save();
+        draw();
+    };
+
+    get('done').onclick = function () {
+        if (game.names.length === 0) return alert('Add some names first.');
+        if (!confirm('Are all the names in? You cannot add more after this.')) return;
+        shuffle(game.names);   // shuffled once, then the order stays fixed
+        game.completed = true;
+        save();
+        draw();
+    };
+
+    get('read').onclick = function () {
+        game.shown++;
+        get('list').hidden = true;
+        save();
+        draw();
+    };
+
+    // Press once to show the list, again to hide it
+    get('review').onclick = function () {
+        const list = get('list');
+        list.hidden = !list.hidden;
+        list.textContent = '';
+        game.names.forEach(function (name) {
+            const item = document.createElement('li');
+            item.textContent = name;
+            list.appendChild(item);
+        });
+    };
+
+    get('reset').onclick = function () {
+        if (!confirm('Delete all the names and start again?')) return;
+        game = newGame();
+        get('list').hidden = true;
+        save();
+        draw();
+    };
+
+    draw();
+    </script>
+</body>
+</html>
