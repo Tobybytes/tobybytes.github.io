@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Doom</title>
+    <style>
+        body { max-width: 500px; margin: 0 auto; padding: 20px 20px 100px; background: #132a3a; color: white; font-family: Georgia, serif; text-align: center; }
+        input, button { box-sizing: border-box; width: 100%; font-size: 22px; padding: 12px; margin: 6px 0; }
+        #word { font-size: 40px; min-height: 100px; overflow-wrap: break-word; }
+        #time { font-size: 60px; margin: 10px; }
+        .row { display: flex; gap: 8px; }
+        #score { position: fixed; bottom: 0; left: 0; right: 0; padding: 14px; font-size: 28px; background: #000; }
+        #reset { margin-top: 50px; }
+    </style>
+</head>
+<body>
+    <!-- Phase 1: filling the colander -->
+    <div id="collect">
+        <h1>Doom</h1>
+        <form id="wordForm">
+            <input id="object" placeholder="An object" autocomplete="off" required>
+            <input id="character" placeholder="A character" autocomplete="off" required>
+            <input id="film" placeholder="A film or book" autocomplete="off" required>
+            <button>Put it in the colander</button>
+        </form>
+        <p id="count"></p>
+        <button id="play">Start playing</button>
+    </div>
+
+    <!-- Phase 2: playing -->
+    <div id="game" hidden>
+        <button id="next">Next person</button>
+        <p id="time">30</p>
+        <div class="row">
+            <button id="start">Start</button>
+            <button id="stop">Stop</button>
+            <button id="restart">Reset</button>
+        </div>
+        <p id="word"></p>
+        <button id="draw">Draw a word</button>
+        <button id="guessed">Guessed</button>
+        <button id="pass">Pass</button>
+        <div id="score">Guessed: <span id="guesses">0</span></div>
+    </div>
+
+    <button id="reset">New game</button>
+
+    <script>
+    const SAVE_NAME = 'doom';
+    const SECONDS = 30;
+
+    // words = everything collected, pile = what is still in the colander
+    let game = JSON.parse(localStorage.getItem(SAVE_NAME)) || newGame();
+
+    function newGame() {
+        return { playing: false, words: [], pile: [], current: '', guesses: 0, passed: false };
+    }
+
+    function get(id) {
+        return document.getElementById(id);
+    }
+
+    // Save, then update what is on screen
+    function draw() {
+        localStorage.setItem(SAVE_NAME, JSON.stringify(game));
+        get('collect').hidden = game.playing;
+        get('game').hidden = !game.playing;
+        get('count').textContent = game.words.length + ' things in the colander';
+        get('guesses').textContent = game.guesses;
+
+        const empty = !game.current && game.pile.length === 0;
+        get('word').textContent = empty ? 'All out!' : game.current;
+        get('draw').hidden = game.current !== '';
+        get('draw').textContent = empty ? 'Refill the colander' : 'Draw a word';
+        get('guessed').disabled = !game.current;
+        get('pass').disabled = !game.current || game.passed || game.pile.length === 0;
+    }
+
+    // Take a random word out of the colander
+    function takeWord() {
+        if (game.pile.length === 0) return '';
+        const i = Math.floor(Math.random() * game.pile.length);
+        return game.pile.splice(i, 1)[0];
+    }
+
+    get('wordForm').onsubmit = function (event) {
+        event.preventDefault();
+        ['object', 'character', 'film'].forEach(function (id) {
+            const value = get(id).value.trim();
+            if (value) game.words.push(value);
+            get(id).value = '';
+        });
+        draw();
+    };
+
+    get('play').onclick = function () {
+        if (game.words.length === 0) return alert('The colander is empty.');
+        if (!confirm('Is everyone finished? No more words can be added.')) return;
+        game.playing = true;
+        game.pile = game.words.slice();   // copy, so we can refill later
+        draw();
+    };
+
+    get('draw').onclick = function () {
+        if (game.pile.length === 0) game.pile = game.words.slice();
+        else game.current = takeWord();
+        draw();
+    };
+
+    get('guessed').onclick = function () {
+        game.guesses++;
+        game.current = timeLeft > 0 ? takeWord() : '';   // no new word after time is up
+        draw();
+    };
+
+    get('pass').onclick = function () {
+        const skipped = game.current;
+        game.current = takeWord();    // take the new one first, so it differs
+        game.pile.push(skipped);      // then put the old one back
+        game.passed = true;
+        draw();
+    };
+
+    get('next').onclick = function () {
+        if (game.current) game.pile.push(game.current);
+        game.current = '';
+        game.guesses = 0;
+        game.passed = false;
+        resetTimer();
+        draw();
+    };
+
+    get('reset').onclick = function () {
+        if (!confirm('Empty the colander and start again?')) return;
+        game = newGame();
+        resetTimer();
+        draw();
+    };
+
+    // ----- Timer and alarm -----
+    let timeLeft = SECONDS;
+    let ticker = null;
+    let alarm = null;
+    let audio = null;
+
+    function stopTimer() {
+        clearInterval(ticker);
+        clearInterval(alarm);
+        ticker = null;
+        alarm = null;
+    }
+
+    function resetTimer() {
+        stopTimer();
+        timeLeft = SECONDS;
+        get('time').textContent = timeLeft;
+    }
+
+    function beep() {
+        const tone = audio.createOscillator();
+        tone.type = 'square';
+        tone.frequency.value = 880;
+        tone.connect(audio.destination);
+        tone.start();
+        tone.stop(audio.currentTime + 0.3);
+    }
+
+    get('start').onclick = function () {
+        if (ticker || timeLeft <= 0) return;
+        // Phones only allow sound if it is set up by a button press
+        audio = audio || new AudioContext();
+        audio.resume();
+        if (!game.current) { game.current = takeWord(); draw(); }
+
+        const endTime = Date.now() + timeLeft * 1000;
+        ticker = setInterval(function () {
+            timeLeft = Math.max(0, Math.ceil((endTime - Date.now()) / 1000));
+            get('time').textContent = timeLeft;
+            if (timeLeft === 0) {
+                stopTimer();
+                beep();
+                alarm = setInterval(beep, 500);
+            }
+        }, 200);
+    };
+
+    get('stop').onclick = stopTimer;       // pauses the timer or silences the alarm
+    get('restart').onclick = resetTimer;
+
+    draw();
+    </script>
+</body>
+</html>
