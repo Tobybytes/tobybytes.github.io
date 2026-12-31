@@ -14,7 +14,7 @@ document.querySelectorAll('.zone').forEach(function (box) {
             clue = '';   // start collecting the next question
         }
     });
-    zones.push({ box: box, name: box.dataset.name, hint: box.dataset.clue || 'Locked zone', questions: questions });
+    zones.push({ box: box, name: box.dataset.name, hint: box.dataset.clue || '', questions: questions });
 });
 
 // Progress for each zone: is it open, which question, wrong guesses, etc.
