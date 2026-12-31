@@ -1,15 +1,20 @@
 // Change this for each new puzzle, so old progress is forgotten
-const SAVE_NAME = 'puzzle1';
-const FINAL_MESSAGE = 'Well done, you completed the escape puzzle!';
+const SAVE_NAME = 'christmas2026';
+const FINAL_MESSAGE = 'Happy Christmas you clever ol kids, you did it! And a Merry New Year';
 
 // Read the zones and questions out of the HTML
 const zones = [];
 document.querySelectorAll('.zone').forEach(function (box) {
     const questions = [];
+    let clue = '';
     box.querySelectorAll('p').forEach(function (p) {
-        questions.push({ clue: p.innerHTML, answer: p.dataset.answer });
+        clue += '<p>' + p.innerHTML + '</p>';
+        if (p.dataset.answer) {
+            questions.push({ clue: clue, answer: p.dataset.answer });
+            clue = '';   // start collecting the next question
+        }
     });
-    zones.push({ box: box, name: box.dataset.name, questions: questions });
+    zones.push({ box: box, name: box.dataset.name, hint: box.dataset.clue || 'Locked zone', questions: questions });
 });
 
 // Progress for each zone: is it open, which question, wrong guesses, etc.
@@ -38,7 +43,7 @@ function showZone(number) {
     }
 
     // A locked zone asks for its name. An open zone asks a question.
-    const title = state.open ? zone.name : 'Locked zone';
+    const title = state.open ? zone.name : zone.hint;
     const clue = state.open ? question.clue : 'Find the name of this zone.';
     const answer = state.open ? question.answer : zone.name;
     const useDigits = state.open && /^\d+$/.test(answer);   // numbers only?
@@ -58,7 +63,7 @@ function showZone(number) {
 
     zone.box.innerHTML =
         '<h2>' + title + '</h2>' +
-        '<p>' + clue + '</p>' +
+        '<div>' + clue + '</div>' +
         '<form>' + inputs + '<br><button>Try it</button></form>' +
         '<p class="message"></p>';
 
